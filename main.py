@@ -1,36 +1,53 @@
-import json, os, pathlib
+import os
+import sys
+import json
+import pathlib
 
-LIMIT_WORDS = 25
 LIMIT_CHARS = 160
+LIMIT_WORDS = 25
+RECEIPT = "entry.txt"
 
 
-class Review:
-    def __init__(self, root):
-        self.path = pathlib.Path(root) / "entry.txt"
-        self.text = self.path.read_text(encoding="utf-8").strip()
-
-    def audit(self):
-        words = len(self.text.split())
-        assert 0 < len(self.text) <= LIMIT_CHARS, "length out of range"
-        assert words <= LIMIT_WORDS, "too many words"
-        return {"chars": len(self.text), "words": words}
-
-    def release(self, dest):
-        out = pathlib.Path(dest)
-        out.mkdir(parents=True, exist_ok=True)
-        target = out / "entry.txt"
-        target.write_bytes(self.text.encode("utf-8") + b"\n")
-        return target
+def collect():
+    spot = pathlib.Path(__file__).resolve().parent / RECEIPT
+    return spot.read_text(encoding="utf-8").strip()
 
 
-def main():
-    root = pathlib.Path(__file__).resolve().parent
-    review = Review(root)
-    stats = review.audit()
-    dest = os.environ.get("MAKEFUN_OUTPUT_DIR") or "out"
-    where = review.release(dest)
-    print(json.dumps({"status": "staged", "chars": stats["chars"], "words": stats["words"], "leaf": where.name, "stamp": "adlt-r62"}))
+def examine(text):
+    tally = len(text)
+    words = len(text.split())
+    issues = []
+    if tally < 1:
+        issues.append("no sentence found")
+    if tally > LIMIT_CHARS:
+        issues.append("longer than the ledger allows")
+    if words > LIMIT_WORDS:
+        issues.append("too many words for one adulthood")
+    return tally, words, issues
+
+
+def ledger(tally, words):
+    return {"limit": LIMIT_CHARS, "word_roof": LIMIT_WORDS, "headroom": LIMIT_CHARS - tally - words}
+
+
+def file_away(text):
+    bin_dir = pathlib.Path(os.environ.get("MAKEFUN_OUTPUT_DIR") or "out")
+    bin_dir.mkdir(parents=True, exist_ok=True)
+    tab = bin_dir / RECEIPT
+    tab.write_bytes(text.encode("utf-8") + b"\n")
+    return tab
+
+
+def run_the_books():
+    text = collect()
+    tally, words, issues = examine(text)
+    if issues:
+        print(json.dumps({"verdict": "overdrawn", "issues": issues}))
+        return 1
+    tab = file_away(text)
+    print(json.dumps({"verdict": "settled", "chars": tally, "words": words, "landed": str(tab), "ledger": ledger(tally, words)}))
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(run_the_books())
